@@ -117,8 +117,9 @@ export default function BlogListingFiltersClient({ posts: initialPosts, hasMore:
 
   return (
     <div>
+      <div className="sticky top-16 z-40 bg-white/95 py-3 backdrop-blur-md md:top-20">
       {/* Category filters - above input on mobile, below on sm+ */}
-      <div className="mb-4 sm:mb-4 order-first sm:order-last flex flex-wrap gap-4 sm:gap-5">
+      <div className="mb-3 flex flex-wrap gap-4 sm:gap-5">
         <button
           onClick={() => setSelectedCategory(null)}
           className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition whitespace-nowrap ${
@@ -144,7 +145,7 @@ export default function BlogListingFiltersClient({ posts: initialPosts, hasMore:
         ))}
       </div>
 
-      <div className="mb-6 order-last sm:order-first">
+      <div className="mb-0">
         <label htmlFor="blog-search" className="sr-only">Search posts</label>
         <div className="relative flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6">
           <div className="relative w-full max-w-lg">
@@ -158,7 +159,7 @@ export default function BlogListingFiltersClient({ posts: initialPosts, hasMore:
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search title, category or excerpt"
-              className="w-full rounded-full border border-gray-200 px-12 pr-14 py-3.5 text-sm sm:text-base shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+              className="w-full rounded-full border border-gray-200 px-12 pr-14 py-3.5 text-sm sm:text-base transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
               aria-label="Search blog posts"
             />
 
@@ -178,6 +179,7 @@ export default function BlogListingFiltersClient({ posts: initialPosts, hasMore:
             Showing {posts.length} of {total}
           </div>
         </div>
+      </div>
       </div>
 
       {posts.length === 0 && !isLoading ? (
