@@ -1,59 +1,119 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import React, { useEffect, useRef, useState } from 'react';
 import BlogCard from './BlogCard';
 import Button from '@/components/global/Button';
 import type { BlogCardPost } from '@/lib/blogCard';
 
 type Props = {
   posts: BlogCardPost[];
+  hasMore: boolean;
+  total: number;
+  categories: string[];
 };
 
-export default function BlogListingFiltersClient({ posts }: Props) {
+type BlogPageResponse = {
+  posts: BlogCardPost[];
+  hasMore: boolean;
+  total: number;
+  categories: string[];
+};
+
+async function fetchBlogPage(skip: number, query: string, category: string | null, signal: AbortSignal) {
+  const params = new URLSearchParams({ skip: String(skip) });
+  if (query) params.set('query', query);
+  if (category) params.set('category', category);
+
+  const response = await fetch(`/api/blog?${params}`, { signal });
+  if (!response.ok) throw new Error('Failed to fetch blog posts');
+  return response.json() as Promise<BlogPageResponse>;
+}
+
+export default function BlogListingFiltersClient({ posts: initialPosts, hasMore: initialHasMore, total: initialTotal, categories: initialCategories }: Props) {
+  const [posts, setPosts] = useState(initialPosts);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [total, setTotal] = useState(initialTotal);
+  const [categories, setCategories] = useState(initialCategories);
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const loadingRef = useRef(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const activeFilterKey = useRef(JSON.stringify(['', null]));
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 250);
     return () => clearTimeout(t);
   }, [query]);
 
-  // Extract unique categories
-  const categories = useMemo(() => {
-    const cats = new Set(posts.map((p) => p.category).filter((cat): cat is string => !!cat));
-    return Array.from(cats).sort();
-  }, [posts]);
+  useEffect(() => {
+    const filterKey = JSON.stringify([debounced.trim(), selectedCategory]);
+    if (activeFilterKey.current === filterKey) return;
+    activeFilterKey.current = filterKey;
 
-  const filtered = useMemo(() => {
-    let result = posts;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    loadingRef.current = true;
+    setIsLoading(true);
+    setHasError(false);
 
-    // Filter by category
-    if (selectedCategory) {
-      result = result.filter((p) => p.category === selectedCategory);
-    }
+    fetchBlogPage(0, debounced.trim(), selectedCategory, controller.signal)
+      .then((page) => {
+        setPosts(page.posts);
+        setHasMore(page.hasMore);
+        setTotal(page.total);
+        setCategories(page.categories);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name !== 'AbortError') setHasError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          loadingRef.current = false;
+          setIsLoading(false);
+        }
+      });
 
-    // Filter by search query
-    if (!debounced.trim()) return result;
-    const q = debounced.trim().toLowerCase();
-    return result.filter((p) => {
-      return (
-        (p.title || '').toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q) ||
-        (p.excerpt || '').toLowerCase().includes(q)
-      );
-    });
-  }, [debounced, posts, selectedCategory]);
-
-  const [isAnimating, setIsAnimating] = useState(false);
+    return () => controller.abort();
+  }, [debounced, selectedCategory]);
 
   useEffect(() => {
-    // short fade when results update
-    setIsAnimating(true);
-    const t = setTimeout(() => setIsAnimating(false), 220);
-    return () => clearTimeout(t);
-  }, [debounced]);
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !hasMore || isLoading || hasError) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries[0]?.isIntersecting || loadingRef.current) return;
+
+      loadingRef.current = true;
+      setIsLoading(true);
+      const controller = new AbortController();
+      requestRef.current = controller;
+
+      fetchBlogPage(posts.length, debounced.trim(), selectedCategory, controller.signal)
+        .then((page) => {
+          setPosts((current) => [...current, ...page.posts]);
+          setHasMore(page.hasMore);
+          setTotal(page.total);
+          setCategories(page.categories);
+        })
+        .catch((error: unknown) => {
+          if (error instanceof Error && error.name !== 'AbortError') setHasError(true);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            loadingRef.current = false;
+            setIsLoading(false);
+          }
+        });
+    }, { rootMargin: '300px' });
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [posts.length, hasMore, isLoading, hasError, debounced, selectedCategory]);
 
   return (
     <div>
@@ -115,12 +175,12 @@ export default function BlogListingFiltersClient({ posts }: Props) {
           </div>
 
           <div className="text-xs sm:text-base font-medium text-gray-700 whitespace-nowrap">
-            Showing {filtered.length} of {posts.length}
+            Showing {posts.length} of {total}
           </div>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {posts.length === 0 && !isLoading ? (
         <div className="py-12 text-center">
           <div className="mx-auto max-w-xl px-4">
             <p className="text-2xl font-semibold text-gray-800">Sorry! no articles match your search.</p>
@@ -133,13 +193,24 @@ export default function BlogListingFiltersClient({ posts }: Props) {
           </div>
         </div>
       ) : (
-        <div className={`grid grid-cols-1 gap-8 md:grid-cols-2 xl:grid-cols-3 transition-opacity duration-300 ${isAnimating ? 'opacity-60' : 'opacity-100'}`}>
-          {filtered.map((post) => (
-            <div key={post.slug} className="transform transition-transform duration-300 hover:-translate-y-1">
-              <BlogCard post={post} />
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 xl:grid-cols-3">
+            {posts.map((post) => (
+              <div key={post.slug} className="transform transition-transform duration-300 hover:-translate-y-1">
+                <BlogCard post={post} />
+              </div>
+            ))}
+          </div>
+          <div ref={sentinelRef} className="flex min-h-16 items-center justify-center pt-8" aria-live="polite">
+            {isLoading && <p className="text-sm text-gray-500">Loading articles...</p>}
+            {hasError && (
+              <button type="button" onClick={() => window.location.reload()} className="text-sm font-medium text-accent-to underline">
+                Could not load articles. Retry
+              </button>
+            )}
+            {!hasMore && posts.length > 0 && <p className="text-sm text-gray-500">You&apos;ve reached the end.</p>}
+          </div>
+        </>
       )}
     </div>
   );

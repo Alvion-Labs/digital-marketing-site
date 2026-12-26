@@ -38,6 +38,19 @@ export interface BlogPost {
   isDraft?: boolean;
 }
 
+export const BLOG_PAGE_SIZE = 6;
+
+export interface BlogPostPage {
+  posts: BlogPost[];
+  hasMore: boolean;
+  total: number;
+  categories: string[];
+}
+
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function dedupeFaqEntries<T extends BlogFaqItem>(faqs: T[]): T[] {
   const seenQuestions = new Set<string>();
 
@@ -66,6 +79,42 @@ export async function getAllBlogPosts(): Promise<BlogPost[]> {
   } catch (err) {
     console.error('getAllBlogPosts error', err);
     return [];
+  }
+}
+
+export async function getBlogPostPage(
+  skip = 0,
+  filters: { query?: string; category?: string } = {}
+): Promise<BlogPostPage> {
+  try {
+    await connectToDatabase();
+    const conditions: Record<string, unknown>[] = [{ isDraft: { $ne: true } }];
+
+    if (filters.category) {
+      conditions.push({ category: filters.category });
+    }
+
+    if (filters.query) {
+      const search = new RegExp(escapeRegex(filters.query), 'i');
+      conditions.push({ $or: [{ title: search }, { category: search }, { excerpt: search }] });
+    }
+
+    const filter = conditions.length === 1 ? conditions[0] : { $and: conditions };
+    const [docs, total, categories] = await Promise.all([
+      BlogModel.find(filter).sort({ publishedAt: -1, _id: -1 }).skip(skip).limit(BLOG_PAGE_SIZE + 1).lean(),
+      BlogModel.countDocuments(filter),
+      BlogModel.distinct('category', { isDraft: { $ne: true } }),
+    ]);
+
+    return {
+      posts: docs.slice(0, BLOG_PAGE_SIZE) as BlogPost[],
+      hasMore: docs.length > BLOG_PAGE_SIZE,
+      total,
+      categories: categories.filter((category): category is string => typeof category === 'string').sort(),
+    };
+  } catch (err) {
+    console.error('getBlogPostPage error', err);
+    return { posts: [], hasMore: false, total: 0, categories: [] };
   }
 }
 

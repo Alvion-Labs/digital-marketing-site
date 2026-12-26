@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 import Container from '@/components/global/Container';
 import Badge from '@/components/global/Badge';
-import Link from 'next/link';
 import TypingHeadline from '@/components/TypingHeadline';
 import Button from '@/components/global/Button';
-import { getAllBlogPosts } from '@/lib/blog';
+import { getBlogPostPage } from '@/lib/blog';
 import { toBlogCardPost } from '@/lib/blogCard';
 import BlogListingFiltersClient from '@/components/pages/blog/BlogListingClient';
 
@@ -14,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function BlogPage() {
-  const posts = await getAllBlogPosts();
+  const { posts, hasMore, total, categories } = await getBlogPostPage();
 
   return (
     <main className="pt-12 md:pt-16">
@@ -73,7 +72,12 @@ export default async function BlogPage() {
           </div>
 
           <div>
-            <BlogListingFiltersClient posts={posts.map((p) => toBlogCardPost(p))} />
+            <BlogListingFiltersClient
+              posts={posts.map((post) => toBlogCardPost(post))}
+              hasMore={hasMore}
+              total={total}
+              categories={categories}
+            />
           </div>
         </Container>
       </section>
