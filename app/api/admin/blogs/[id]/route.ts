@@ -4,6 +4,7 @@ import BlogModel from '@/lib/models/Blog';
 import { hasAdminSession } from '@/lib/admin';
 import { sanitizeBlogHtml, stripHtmlTags } from '@/lib/html';
 import { dedupeFaqEntries } from '@/lib/blog';
+import { revalidateBlogPages } from '@/lib/blogRevalidation';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!hasAdminSession(req)) {
@@ -60,6 +61,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const updated = await BlogModel.findByIdAndUpdate(id, updatePayload, { returnDocument: 'after' }).lean();
   if (!updated) return NextResponse.json({ ok: false, error: 'Not found' }, { status: 404 });
+  if (existing.isDraft !== true || updated.isDraft !== true) {
+    revalidateBlogPages([existing.slug, updated.slug]);
+  }
   return NextResponse.json({ ok: true, blog: updated });
 }
 
@@ -70,6 +74,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
   const { id } = await params;
   await connectToDatabase();
-  await BlogModel.findByIdAndDelete(id);
+  const deleted = await BlogModel.findByIdAndDelete(id);
+  if (deleted && deleted.isDraft !== true) revalidateBlogPages([deleted.slug]);
   return NextResponse.json({ ok: true });
 }

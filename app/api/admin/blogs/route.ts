@@ -4,6 +4,7 @@ import BlogModel from '@/lib/models/Blog';
 import { hasAdminSession } from '@/lib/admin';
 import { sanitizeBlogHtml, stripHtmlTags } from '@/lib/html';
 import { dedupeFaqEntries } from '@/lib/blog';
+import { revalidateBlogPages } from '@/lib/blogRevalidation';
 
 export async function GET(request: Request) {
   if (!hasAdminSession(request)) {
@@ -52,5 +53,6 @@ export async function POST(req: Request) {
   }
 
   const doc = await BlogModel.create(blogData);
+  if (doc.isDraft !== true) revalidateBlogPages([doc.slug]);
   return NextResponse.json({ ok: true, blog: doc });
 }

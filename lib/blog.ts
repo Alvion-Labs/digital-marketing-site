@@ -21,6 +21,7 @@ export interface BlogPost {
   excerpt?: string;
   category?: string;
   publishedAt?: string | Date;
+  updatedAt?: string | Date;
   readTime?: string;
   author?: string;
   accentFrom?: string;

@@ -1,8 +1,0 @@
-# *
-User-agent: *
-Allow: /
-
-
-# Sitemaps
-Sitemap: https://www.alviondigital.in/sitemap.xml
-Sitemap: https://www.alviondigital.in/sitemap-0.xml
